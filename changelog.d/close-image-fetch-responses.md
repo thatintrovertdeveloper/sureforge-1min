@@ -1,0 +1,1 @@
+- [FIX] Close the upstream response on every image-fetch path: redirect hops in `secure_fetch` and the too-large or non-image returns in `fetch_remote_image` leaked pooled connections.
