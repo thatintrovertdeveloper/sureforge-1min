@@ -1511,17 +1511,20 @@ def secure_fetch(
         )
 
         if 300 <= response.status_code < 400:
+            location = response.headers.get("Location")
+            response.close()
             if hop >= max_redirects:
                 raise ValueError("Too many redirect hops detected.")
-
-            location = response.headers.get("Location")
             if not location:
                 raise ValueError("Redirect response did not provide a Location header.")
-
             current_url = urljoin(request_url, location)
             continue
 
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except requests.HTTPError:
+            response.close()
+            raise
         return response
 
     raise ValueError("Too many redirect hops detected.")
@@ -1601,35 +1604,39 @@ def fetch_remote_image(image_url: str) -> BytesIO | tuple[Response, int]:
         logger.warning("failed to fetch image URL: %s", exc)
         return error_response("Could not fetch image URL.", 400, "invalid_image_url")
 
-    content_type = fetched.headers.get("Content-Type", "")
-    media_type = content_type.split(";", 1)[0].strip().lower()
-    if media_type and not (
-        media_type.startswith("image/") or media_type == "application/octet-stream"
-    ):
-        fetched.close()
-        return error_response(
-            "Image URL did not return an image.", 400, "invalid_image_url"
-        )
+    try:
+        content_type = fetched.headers.get("Content-Type", "")
+        media_type = content_type.split(";", 1)[0].strip().lower()
+        if media_type and not (
+            media_type.startswith("image/") or media_type == "application/octet-stream"
+        ):
+            return error_response(
+                "Image URL did not return an image.", 400, "invalid_image_url"
+            )
 
-    content_length = fetched.headers.get("Content-Length")
-    if content_length:
-        try:
-            if int(content_length) > config.MAX_IMAGE_BYTES:
+        content_length = fetched.headers.get("Content-Length")
+        if content_length:
+            try:
+                if int(content_length) > config.MAX_IMAGE_BYTES:
+                    return error_response(
+                        "Image payload is too large.", 413, "image_too_large"
+                    )
+            except ValueError:
+                pass
+
+        data = BytesIO()
+        for chunk in fetched.iter_content(chunk_size=1024 * 1024):
+            if not chunk:
+                continue
+            data.write(chunk)
+            if data.tell() > config.MAX_IMAGE_BYTES:
                 return error_response(
                     "Image payload is too large.", 413, "image_too_large"
                 )
-        except ValueError:
-            pass
-
-    data = BytesIO()
-    for chunk in fetched.iter_content(chunk_size=1024 * 1024):
-        if not chunk:
-            continue
-        data.write(chunk)
-        if data.tell() > config.MAX_IMAGE_BYTES:
-            return error_response("Image payload is too large.", 413, "image_too_large")
-    data.seek(0)
-    return data
+        data.seek(0)
+        return data
+    finally:
+        fetched.close()
 
 
 def upload_images(
