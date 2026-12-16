@@ -3,7 +3,7 @@ name: one-min-ai-gateway
 services:
   gateway:
     build:
-      context: .
+      context: https://github.com/thatintrovertdeveloper/sureforge-1min.git:main
     image: one-min-ai-gateway:local
     container_name: one-min-ai-gateway
     restart: unless-stopped
@@ -11,3 +11,13 @@ services:
       PORT: "5001"
     ports:
       - "${ONE_MIN_GATEWAY_PORT:-5001}:5001"
+    networks:
+      - proxy
+    labels:
+      caddy: ${ONE_MIN_DOMAIN:-}
+      caddy.reverse_proxy: "{{upstreams 5001}}"
+      caddy.import: "guard"
+
+networks:
+  proxy:
+    external: true
