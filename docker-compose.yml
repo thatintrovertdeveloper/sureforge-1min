@@ -3,7 +3,7 @@ name: one-min-ai-gateway
 services:
   gateway:
     build:
-      context: https://github.com/thatintrovertdeveloper/sureforge-1min.git:main
+      context: https://github.com/thatintrovertdeveloper/sureforge-1min.git#main
     image: one-min-ai-gateway:local
     container_name: one-min-ai-gateway
     restart: unless-stopped
